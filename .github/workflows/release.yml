@@ -88,7 +88,17 @@ jobs:
             exit 1
           fi
 
-          curl -fsSL -X POST -H "$AUTH" -H "Accept: application/vnd.github+json" \
-            "${API}/dispatches" \
-            -d "{\"event_type\":\"release\",\"client_payload\":{\"tag\":\"${TAG}\",\"version\":\"${VERSION}\"}}"
-          echo "Dispatched release event for ${TAG} to ${OWNER}/${REPO}"
+          # Avoid duplicate runs when PAT tag creation already triggered push:tags
+          sleep 3
+          PUSH_RUNS=$(curl -fsSL -H "$AUTH" -H "Accept: application/vnd.github+json" \
+            "${API}/actions/runs?event=push&per_page=10" \
+            | jq --arg tag "$TAG" '[.workflow_runs[] | select(.head_branch == $tag)] | length')
+
+          if [ "${PUSH_RUNS:-0}" -gt 0 ]; then
+            echo "Push tag workflow already triggered for ${TAG} on ${OWNER}/${REPO}; skipping duplicate repository_dispatch"
+          else
+            curl -fsSL -X POST -H "$AUTH" -H "Accept: application/vnd.github+json" \
+              "${API}/dispatches" \
+              -d "{\"event_type\":\"release\",\"client_payload\":{\"tag\":\"${TAG}\",\"version\":\"${VERSION}\"}}"
+            echo "Dispatched release event for ${TAG} to ${OWNER}/${REPO}"
+          fi
