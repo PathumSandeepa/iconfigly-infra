@@ -157,6 +157,52 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  cli-dev:
+    image: golang:1.27.2-bookworm
+    container_name: iconfigly-cli-dev
+    profiles:
+      - tools
+    working_dir: /workspace/iconfigly-cli
+    volumes:
+      - ../iconfigly-cli:/workspace/iconfigly-cli
+      - go_mod_cache:/go/pkg/mod
+      - go_build_cache:/root/.cache/go-build
+    environment:
+      ICONFIGLY_API_URL: ${ICONFIGLY_API_URL:-http://api:8080}
+    command:
+      ["sh", "-c", "go version && if [ -f go.mod ]; then go test ./...; fi"]
+
+  sdk-test:
+    build:
+      context: .
+      dockerfile: tools/sdk-test.Dockerfile
+    container_name: iconfigly-sdk-test
+    profiles:
+      - tools
+    working_dir: /workspace
+    volumes:
+      - ../iconfigly-sdk-js:/workspace/iconfigly-sdk-js
+      - ../iconfigly-sdk-go:/workspace/iconfigly-sdk-go
+      - ../iconfigly-sdk-ja:/workspace/iconfigly-sdk-ja
+      - go_mod_cache:/go/pkg/mod
+      - go_build_cache:/root/.cache/go-build
+      - npm_cache:/root/.npm
+      - maven_repo_cache:/root/.m2
+    environment:
+      ICONFIGLY_API_URL: ${ICONFIGLY_API_URL:-http://api:8080}
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        go version
+        node -v
+        mvn -version
+        if [ -f /workspace/iconfigly-sdk-go/go.mod ]; then (cd /workspace/iconfigly-sdk-go && go test ./...); fi
+        if [ -f /workspace/iconfigly-sdk-js/package.json ]; then (cd /workspace/iconfigly-sdk-js && npm ci && npm test); fi
+        if [ -f /workspace/iconfigly-sdk-ja/pom.xml ]; then (cd /workspace/iconfigly-sdk-ja && mvn test); fi
+
 volumes:
   postgres_data:
   go_mod_cache:
@@ -165,3 +211,5 @@ volumes:
   web_next:
   docs_node_modules:
   docs_next:
+  npm_cache:
+  maven_repo_cache:
